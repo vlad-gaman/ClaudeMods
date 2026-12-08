@@ -145,7 +145,7 @@ test('the shell guard refuses az writes to the main loop and agents, and terrafo
   // Act
   const results = await Promise.all([
     bash('az group delete -n x --yes'),
-    bash('az --debug repos pr create --title x', 'impl'),
+    bash('az --debug webapp update -g g -n n', 'impl'),
     bash('terraform plan', 'impl'),
     bash('npm publish', 'docs'),
     bash('az group list -o table'),
