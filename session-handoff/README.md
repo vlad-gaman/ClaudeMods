@@ -24,8 +24,33 @@ The handoff is a Markdown file: the model's summary (goal, current state, decisi
 It starts in one of three ways (the trigger, named in the file):
 
 - `command`: you type `/handoff-session`.
-- `cache`: with the default options, 55 minutes after a turn ends, 5 minutes before the prompt cache goes cold (cache lifetime minus lead time). A new turn cancels it. It is skipped while an earlier handoff is still showing.
+- `cache`: with the default options, 55 minutes after a turn ends, 5 minutes before the prompt cache goes cold (cache lifetime minus lead time). A new turn cancels it. It is skipped while an earlier handoff is still showing and the session has not moved on since; once a turn has finished after that handoff, the new one replaces it.
 - `context`: the context passes 250k tokens. It fires once, and arms again when the context falls below 80% of the threshold (200k by default). If a handoff is already running when it fires, it stays armed and fires after the next turn.
+
+## Rules
+
+**When the band shows**
+- A handoff starts (any trigger): the band appears with the steps, and stays until you press Close or the session continues.
+- When you send the next prompt (a new turn starts), a finished or failed handoff closes by itself and its files are deleted. One still being written stays.
+- It comes back after a restart if the handoff had finished. One that was still working at restart, or that you closed, does not come back.
+- It is hidden while a survey is showing.
+
+**When a handoff starts**
+- Only one runs at a time. `/handoff-session` while one is running answers "already being written"; a cache trigger that meets a running handoff does nothing; a context trigger waits and fires after the next turn.
+- `command`: always, when you type it.
+- `cache`: once, `cache_minutes - lead_minutes` after a turn ends (at least 1 minute). A new turn cancels the wait and the next finished turn starts it again. Skipped while a handoff is showing and no turn has finished since it was written.
+- `context`: once each time the context rises past `context_tokens`; arms again only after it falls below 80% of it. A showing handoff does not block it.
+- Subagent turns are ignored by both timers.
+
+**What gets written**
+- Two files in `~/.claude/handoffs/` per handoff: the document and its prompt, named by time and session.
+- Files are written at step 5 and checked at step 6; a failed check marks the handoff failed.
+- If the model gives no summary in 120 seconds, the last requests stand in for it.
+
+**Old files**
+- A new handoff deletes the files of the one it replaces, once it is saved and checked. If the new one fails, the old one is kept.
+- Close deletes the files of the handoff showing.
+- A file that cannot be deleted is left behind.
 
 ## Options
 

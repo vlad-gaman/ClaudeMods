@@ -70,14 +70,33 @@ test('a new turn cancels the cache timer; completing re-arms it', async () => {
   expect(runs).toEqual(['cache'])
 })
 
-test('the cache handoff is blocked by an undismissed view and not re-armed', async () => {
+test('the cache handoff is blocked by an undismissed view when the session has not moved on, and not re-armed', async () => {
   const { triggers, runs, tick, state } = setup({ hasOpenView: true })
   await triggers.onTurnComplete()
+  // a handoff finishes while the cache timer waits: no turn since it
+  await triggers.start('command')
+  runs.length = 0
   await tick(55 * MIN)
   expect(runs).toEqual([])
   state.hasOpenView = false
   await tick(120 * MIN)
   expect(runs).toEqual([])
+})
+
+test('the cache handoff replaces an ignored view once the session progressed', async () => {
+  const { triggers, runs, tick } = setup({ hasOpenView: true })
+  await triggers.start('command')
+  runs.length = 0
+  await triggers.onTurnComplete()
+  await tick(55 * MIN)
+  expect(runs).toEqual(['cache'])
+})
+
+test('the cache handoff replaces a view restored from an earlier run', async () => {
+  const { triggers, runs, tick } = setup({ hasOpenView: true })
+  await triggers.onTurnComplete()
+  await tick(55 * MIN)
+  expect(runs).toEqual(['cache'])
 })
 
 test('the context handoff fires once past the threshold, and re-arms below 80%', async () => {
