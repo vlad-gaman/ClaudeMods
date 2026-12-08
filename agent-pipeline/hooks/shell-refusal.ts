@@ -40,15 +40,6 @@ function commands(line: string) {
   return out.filter(words => words.length > 0)
 }
 
-function isDraft(args: string[]) {
-  let draft = false
-  args.forEach((arg, i) => {
-    const flag = /^--draft(?:=(.*))?$/i.exec(arg)
-    if (flag) draft = (flag[1] ?? args[i + 1] ?? '').toLowerCase() === 'true'
-  })
-  return draft
-}
-
 function refuseAny(line: string, check: (words: string[]) => string | undefined): string | undefined {
   for (const words of commands(line)) {
     if (SHELL.test(words[0])) {
@@ -71,7 +62,8 @@ function azRefusal(words: string[], who: string) {
   const flag = words.findIndex((word, i) => i > start && word.startsWith('-'))
   const verbs = words.slice(start, flag < 0 ? undefined : flag)
   const path = verbs.join(' ').toLowerCase()
-  if (AZ_LOCAL.has(path) || (path === 'repos pr create' && flag > 0 && isDraft(words.slice(flag)))) return undefined
+  // `az repos` changes Azure DevOps repos and PRs, not Azure resources.
+  if (AZ_LOCAL.has(path) || verbs[0].toLowerCase() === 'repos') return undefined
   if (verbs.some(verb => AZ_WRITE.has(verb.toLowerCase()))) return `agent-pipeline: \`az ${verbs.join(' ')}\` changes Azure resources; ask ${who} to run it.`
   return undefined
 }

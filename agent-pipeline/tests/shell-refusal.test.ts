@@ -9,9 +9,6 @@ const AZ_REFUSED = [
   'az group create -n x -l uksouth',
   'az keyvault secret set --vault-name v -n s --value x',
   'az webapp deployment slot swap -g g -n n --slot staging',
-  'az repos pr create --title x',
-  'az repos pr create --draft true --draft false --title x',
-  'az repos pr create --draft=false --title x',
   'cd /d/Github/Repo && az group delete -n x',
   'echo hi | az group delete -n x',
   'bash -c "az group delete -n x"',
@@ -20,11 +17,10 @@ const AZ_REFUSED = [
   '/usr/bin/az group delete -n x',
   'az.cmd group delete -n x',
   'AZ GROUP DELETE -n x',
-  'az --debug repos pr create --title x',
-  'az --debug --verbose repos pr create --title x',
   'az --only-show-errors group delete -n x',
   'az -o table group delete -n x',
-  'az --debug repos pr create --draft false --title x',
+  'az webapp update -g g -n n',
+  'az --org x repos pr update --id 1',
 ]
 
 const AZ_ALLOWED = [
@@ -36,6 +32,11 @@ const AZ_ALLOWED = [
   'az repos pr create --draft true --title "update the start path"',
   'az repos pr create --title x --draft=true',
   'az --debug repos pr create --draft true --title x',
+  'az repos pr create --title x',
+  'az --debug --verbose repos pr create --draft false --title x',
+  'az repos pr update --id 1 --description x',
+  'az repos pr update --id 1 --status abandoned',
+  'az repos create --name x',
   'az --debug',
   'az',
   'echo az group delete',
@@ -74,7 +75,7 @@ test('az commands that change Azure resources are refused, with or without a pip
   }
 })
 
-test('read-only az, local CLI settings, draft PRs and text that only mentions az pass', () => {
+test('read-only az, local CLI settings, az repos and text that only mentions az pass', () => {
   for (const line of AZ_ALLOWED) {
     expect([line, refused(line, false), refused(line, true)]).toEqual([line, false, false])
   }
