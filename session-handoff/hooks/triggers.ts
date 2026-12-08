@@ -24,6 +24,10 @@ export const createTriggers = (deps: TriggerDeps, options: TriggerOptions) => {
   let isRunning = false
   let cacheTimer: { cancel: () => void } | null = null
   let isContextArmed = true
+  // A turn finished since the last handoff ran (or since the app started, for a
+  // handoff restored from an earlier run). An undismissed handoff is replaced
+  // only once the session has moved on from it.
+  let hasProgressed = true
 
   // The only way a handoff starts. Resolves when it has finished.
   const start = async (trigger: TriggerName): Promise<{ started: boolean }> => {
@@ -33,6 +37,8 @@ export const createTriggers = (deps: TriggerDeps, options: TriggerOptions) => {
       await deps.run(trigger)
     } finally {
       isRunning = false
+      // The new handoff covers every turn so far.
+      hasProgressed = false
     }
     return { started: true }
   }
@@ -43,12 +49,13 @@ export const createTriggers = (deps: TriggerDeps, options: TriggerOptions) => {
   }
 
   const onTurnComplete = async () => {
+    hasProgressed = true
     // Cache trigger: the cache goes cold `leadMinutes` from the end of the wait.
     cacheTimer?.cancel()
     cacheTimer = deps.after(cacheWaitMs(options.cacheMinutes, options.leadMinutes), () => {
       cacheTimer = null
       void (async () => {
-        if (await deps.hasOpenView()) return
+        if (!hasProgressed && (await deps.hasOpenView())) return
         await start('cache')
       })()
     })

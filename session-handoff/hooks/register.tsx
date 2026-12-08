@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface as Engine, Register } from 'claude-code'
 
 import type { HandoffStep, HandoffView } from '../types'
+import { deleteArgv, osOf } from './argv'
 import {
   CACHE_TTL_MIN,
   CONTEXT_THRESHOLD,
@@ -58,6 +59,11 @@ async function runHandoff(
   trigger: HandoffView['trigger'],
 ) {
   const id = ++run.id
+  // The handoff being replaced; its files are deleted once the new one is checked.
+  const previous = await read($, view)
+  const oldFiles = (previous?.phase === 'working' ? [] : [previous?.path, previous?.promptPath]).filter(
+    (f): f is string => typeof f === 'string',
+  )
   await update($, view, () => ({
     id,
     trigger,
@@ -146,11 +152,32 @@ async function runHandoff(
     if (!verdict.isOk) throw new Error(verdict.message)
     await setStep('check', 'done', `${verdict.characters} characters verified`)
     await patch($, id, v => ({ ...v, phase: 'ready' }))
+
+    const stale = oldFiles.filter(f => f !== plan.path && f !== plan.promptPath)
+    if (stale.length > 0) {
+      // best effort: a file that cannot be deleted is left behind
+      await $.process.run(deleteArgv(osOf(await $.env.get('OS'), await $.env.get('HOME')), stale)).catch(() => null)
+    }
   } catch (error) {
     await patch($, id, v => ({ ...v, ...failedPatch(v.steps, step, error) }))
   } finally {
     await persist($)
   }
+}
+
+// The session went on, so a finished handoff is stale: hide the band and delete
+// its files. One still being written is left alone.
+async function closeFinished($: Engine) {
+  const current = await read($, view)
+  if (!current || current.isDismissed || current.phase === 'working') return
+  await update($, view, v => (v ? { ...v, isDismissed: true } : v))
+  await persist($)
+  const files = [current.path, current.promptPath].filter((f): f is string => typeof f === 'string')
+  if (files.length === 0) return
+  // best effort: a file that cannot be deleted is left behind
+  await $.process
+    .run(deleteArgv(osOf(await $.env.get('OS'), await $.env.get('HOME')), files))
+    .catch(() => null)
 }
 
 // The triggers are built on the first hook, once there is an engine handle.
@@ -197,8 +224,11 @@ export const register: Register = (on, options) => {
     return { text: 'Writing the handoff. Progress is shown above the prompt.' }
   })
 
-  on('turn.start', ($, e, next) => {
-    if (e.agentId === undefined) triggersOf($, run, triggerOptions).onTurnStart()
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      triggersOf($, run, triggerOptions).onTurnStart()
+      await closeFinished($)
+    }
     return next(e)
   })
 

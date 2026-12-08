@@ -371,3 +371,58 @@ for (const [name, extra] of [['was still working when the app closed', { phase: 
     await expect(ui.press({ key: 'open' })).rejects.toThrow()
   })
 }
+
+test('a new handoff deletes the files of the one it replaces, after it is saved', async ($, on) => {
+  const run: string[][] = []
+  const { clock, files } = engine(on, { kept: { view: saved({}) } })
+  ;(on as any)('process.run', (_: unknown, e: any) => {
+    run.push([...e.argv])
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await $.session.start(START)
+  await $.command.run(RUN)
+  await clock.advance(0)
+
+  expect(written(files, DOC)).toContain('- Trigger: command')
+  expect(run).toEqual([['rm', '-f', '/h/a.md', '/h/a.prompt.md']])
+})
+
+test('the replaced handoff is kept when the new one fails', async ($, on) => {
+  const run: string[][] = []
+  const { clock } = engine(on, { messages: [], kept: { view: saved({}) } })
+  ;(on as any)('process.run', (_: unknown, e: any) => {
+    run.push([...e.argv])
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await $.session.start(START)
+  await $.command.run(RUN)
+  await clock.advance(0)
+
+  expect(run).toEqual([])
+})
+
+test('a new turn closes a finished handoff and deletes its files', async ($, on) => {
+  on('turn.start', (_: unknown, e: any) => ({ turnId: e.turnId }))
+  const { ui, run } = await ready($, on)
+  await $.turn.start({ text: '', turnId: 't2' } as never)
+  expect(run).toHaveLength(1)
+  expect(run[0]!.slice(0, 2)).toEqual(['rm', '-f'])
+  expect(run[0]).toHaveLength(4)
+  expect(await ui.find({ type: 'Text', text: /Session handoff/ })).toBeFalsy()
+  await ui.unmount()
+})
+
+test('the cache handoff runs again after each turn, once the 55 minutes pass', async ($, on) => {
+  const { clock, files } = engine(on)
+  on('turn.start', (_: unknown, e: any) => ({ turnId: e.turnId }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }))
+  await $.session.start(START)
+  for (let i = 0; i < 3; i++) {
+    files.clear()
+    await $.turn.start({ text: '', turnId: `t${i}` } as never)
+    await $.turn.complete(TURN)
+    await clock.advance(55 * 60000)
+    expect(written(files, DOC)).toContain('- Trigger: cache')
+    await clock.advance(5 * 60000)
+  }
+})
